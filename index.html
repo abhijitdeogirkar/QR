@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="mr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Pro QR Generator</title>
+  
+  <link rel="manifest" href="manifest.json">
+  <meta name="theme-color" content="#1a73e8">
+
+  <style>
+    :root { --primary: #1a73e8; --bg: #f4f6f9; --text: #333; }
+    body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; padding: 20px; background-color: var(--bg); color: var(--text); margin: 0; }
+    .card { background: #fff; padding: 30px; border-radius: 12px; box-shadow: 0 8px 20px rgba(0,0,0,0.1); max-width: 600px; margin: auto; }
+    .header { text-align: center; margin-bottom: 25px; }
+    .header h2 { color: var(--primary); margin: 0; font-size: 24px; }
+    
+    .form-group { margin-bottom: 15px; }
+    label { font-weight: 600; display: block; margin-bottom: 5px; font-size: 14px; }
+    input, select { width: 100%; padding: 12px; border: 1px solid #ddd; border-radius: 8px; box-sizing: border-box; font-size: 14px; transition: 0.3s; }
+    input:focus, select:focus { border-color: var(--primary); outline: none; box-shadow: 0 0 5px rgba(26,115,232,0.3); }
+    
+    .dynamic-field { display: none; }
+    .active-field { display: block; }
+
+    .btn-group { display: flex; gap: 10px; margin-top: 20px; flex-wrap: wrap; }
+    button { flex: 1; min-width: 150px; color: white; border: none; padding: 12px; border-radius: 8px; cursor: pointer; font-size: 14px; font-weight: bold; transition: 0.3s; }
+    #generateBtn { background-color: var(--primary); }
+    #downloadJpgBtn { background-color: #34a853; }
+    button:disabled { background-color: #ccc; cursor: not-allowed; }
+    
+    #canvas-container { text-align: center; margin-top: 25px; padding: 20px; border: 2px dashed #ddd; border-radius: 12px; min-height: 250px; display: flex; flex-direction: column; justify-content: center; align-items: center; background: #fafafa; }
+    canvas { max-width: 250px; width: 100%; box-shadow: 0 4px 10px rgba(0,0,0,0.1); border-radius: 8px; }
+  </style>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode/1.5.1/qrcode.min.js"></script>
+</head>
+<body>
+
+<div class="card">
+  <div class="header">
+    <h2>Pro QR Creator</h2>
+    <p style="color: #666; font-size: 13px;">Create URL or Contact QR Codes effortlessly</p>
+  </div>
+
+  <div class="form-group">
+    <label>QR Code Type:</label>
+    <select id="qrType" onchange="toggleFields()">
+      <option value="url">Website URL / Text</option>
+      <option value="vcard">Contact (vCard)</option>
+    </select>
+  </div>
+
+  <div id="urlField" class="form-group active-field dynamic-field">
+    <label>Enter URL or Text:</label>
+    <input type="text" id="qrContent" placeholder="https://www.example.com">
+  </div>
+
+  <div id="vcardFields" class="dynamic-field">
+    <div class="form-group"><label>Full Name:</label><input type="text" id="vName" placeholder="उदा. Abhijit Deogirkar"></div>
+    <div class="form-group"><label>Phone Number:</label><input type="text" id="vPhone" placeholder="+91 9876543210"></div>
+    <div class="form-group"><label>Email Address:</label><input type="email" id="vEmail" placeholder="email@example.com"></div>
+    <div class="form-group"><label>Organization:</label><input type="text" id="vOrg" placeholder="उदा. Zilla Parishad, Washim"></div>
+  </div>
+
+  <div class="form-group">
+    <label>Select Logo (Optional):</label>
+    <input type="file" id="logoUpload" accept="image/png, image/jpeg">
+  </div>
+
+  <div class="btn-group">
+    <button id="generateBtn" onclick="generateQR()">Generate QR</button>
+    <button id="downloadJpgBtn" onclick="downloadJPG()" disabled>Download Image</button>
+  </div>
+
+  <div id="canvas-container">
+    <canvas id="qrCanvas" style="display: none;"></canvas>
+    <p id="placeholder-text" style="color: #888;">QR Code will appear here</p>
+  </div>
+</div>
+
+<script>
+  // PWA Service Worker Registration
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('sw.js').then(reg => {
+        console.log('Service Worker Registered!', reg);
+      }).catch(err => console.log('Service Worker registration failed: ', err));
+    });
+  }
+
+  function toggleFields() {
+    const type = document.getElementById("qrType").value;
+    document.getElementById("urlField").className = type === "url" ? "form-group active-field dynamic-field" : "dynamic-field";
+    document.getElementById("vcardFields").className = type === "vcard" ? "active-field dynamic-field" : "dynamic-field";
+  }
+
+  function getQRText() {
+    const type = document.getElementById("qrType").value;
+    if (type === 'url') {
+      return document.getElementById("qrContent").value.trim();
+    } else {
+      const name = document.getElementById("vName").value.trim();
+      const phone = document.getElementById("vPhone").value.trim();
+      const email = document.getElementById("vEmail").value.trim();
+      const org = document.getElementById("vOrg").value.trim();
+      // vCard Format string
+      return `BEGIN:VCARD\nVERSION:3.0\nN:${name}\nFN:${name}\nORG:${org}\nTEL:${phone}\nEMAIL:${email}\nEND:VCARD`;
+    }
+  }
+
+  // Your existing Base64 and Image Loading Logic
+  function getBase64(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader(); reader.onload = () => resolve(reader.result); reader.onerror = error => reject(error); reader.readAsDataURL(file);
+    });
+  }
+
+  function loadImage(src) {
+    return new Promise((resolve, reject) => {
+      const img = new Image(); img.onload = () => resolve(img); img.onerror = () => reject(new Error("Image error")); img.src = src;
+    });
+  }
+
+  async function generateQR() {
+    const canvas = document.getElementById("qrCanvas");
+    const ctx = canvas.getContext("2d");
+    const downloadJpgBtn = document.getElementById("downloadJpgBtn");
+    const content = getQRText();
+    const fileInput = document.getElementById("logoUpload");
+
+    if (!content || content === "BEGIN:VCARD\nVERSION:3.0\nN:\nFN:\nORG:\nTEL:\nEMAIL:\nEND:VCARD") {
+      alert("Please enter valid data!"); return;
+    }
+
+    try {
+      const highRes = 800;
+      canvas.width = highRes; canvas.height = highRes;
+
+      const qrDataUrl = await QRCode.toDataURL(content, { width: highRes, margin: 2, color: { dark: '#000000', light: '#ffffff' } });
+      const qrImg = await loadImage(qrDataUrl);
+      
+      ctx.fillStyle = "#ffffff"; ctx.fillRect(0, 0, highRes, highRes);
+      ctx.drawImage(qrImg, 0, 0, highRes, highRes);
+
+      if (fileInput.files && fileInput.files[0]) {
+        const file = fileInput.files[0];
+        const logoBase64 = await getBase64(file);
+        const logoImg = await loadImage(logoBase64);
+        const logoSize = highRes * 0.25; 
+        const pos = (highRes - logoSize) / 2;
+        
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(pos - 10, pos - 10, logoSize + 20, logoSize + 20); // Logo Background Padding
+        ctx.drawImage(logoImg, pos, pos, logoSize, logoSize);
+      }
+
+      canvas.style.display = "block";
+      document.getElementById("placeholder-text").style.display = "none";
+      downloadJpgBtn.disabled = false;
+      
+    } catch (err) {
+      alert("Error generating QR: " + err.message);
+    }
+  }
+
+  function downloadJPG() {
+    const canvas = document.getElementById("qrCanvas");
+    const link = document.createElement("a");
+    link.download = "My_QRCode.jpg";
+    link.href = canvas.toDataURL("image/jpeg", 1.0);
+    link.click();
+  }
+</script>
+</body>
+</html>
